@@ -27,6 +27,7 @@ file(GLOB UNITTEST_SRC_FILES
     misc/testconvertglm.cpp
     misc/testendianness.cpp
     misc/testglmexperimental.cpp
+    misc/testideographiclinebreak.cpp
     misc/testmathutil.cpp
     misc/testresourcehelpers.cpp
     misc/teststringops.cpp

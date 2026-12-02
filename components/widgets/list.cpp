@@ -4,7 +4,54 @@
 #include <MyGUI_Gui.h>
 #include <MyGUI_ImageBox.h>
 
+#include <components/misc/ideographiclinebreak.hpp>
 #include <components/misc/strings/algorithm.hpp>
+#include <components/misc/utf8stream.hpp>
+
+namespace
+{
+    void wrapListCaption(MyGUI::Button& button, const std::string& name)
+    {
+        button.setCaption(name);
+        const int width = button.getTextRegion().width;
+        if (width <= 0 || button.getTextSize().width <= width)
+            return;
+
+        // MyGUI already wraps at spaces. Measure candidate lines with the button's
+        // own font and skin when a caption still extends beyond its text region.
+        std::string caption;
+        size_t lineStart = 0;
+        size_t previousBreak = 0;
+        Utf8Stream stream(name);
+        while (!stream.eof())
+        {
+            const auto left = stream.consume();
+            const size_t end = stream.current() - reinterpret_cast<Utf8Stream::Point>(name.data());
+            if (left == '\n')
+            {
+                caption.append(name, lineStart, end - lineStart);
+                lineStart = previousBreak = end;
+                continue;
+            }
+            if (!stream.eof() && stream.peek() != '\n' && !Misc::canBreakAtIdeograph(left, stream.peek()))
+                continue;
+
+            if (previousBreak > lineStart)
+            {
+                button.setCaption(name.substr(lineStart, end - lineStart));
+                if (button.getTextSize().width > width)
+                {
+                    caption.append(name, lineStart, previousBreak - lineStart);
+                    caption.push_back('\n');
+                    lineStart = previousBreak;
+                }
+            }
+            previousBreak = end;
+        }
+        caption.append(name, lineStart);
+        button.setCaption(caption);
+    }
+}
 
 namespace Gui
 {
@@ -66,9 +113,10 @@ namespace Gui
                 MyGUI::Button* button = mScrollView->createWidget<MyGUI::Button>(mListItemSkin,
                     MyGUI::IntCoord(0, mItemHeight, mScrollView->getSize().width - scrollBarWidth - 2, 24),
                     MyGUI::Align::Left | MyGUI::Align::Top, getName() + "_item_" + item.mName);
-                button->setCaption(item.mName);
                 button->getSubWidgetText()->setWordWrap(true);
                 button->getSubWidgetText()->setTextAlign(MyGUI::Align::Left);
+                wrapListCaption(*button, item.mName);
+                button->setUserString("ListItemName", item.mName);
                 button->eventMouseWheel += MyGUI::newDelegate(this, &MWList::onMouseWheelMoved);
                 button->eventMouseButtonClick += MyGUI::newDelegate(this, &MWList::onItemSelected);
                 button->setNeedKeyFocus(true);
@@ -156,7 +204,7 @@ namespace Gui
 
     void MWList::onItemSelected(MyGUI::Widget* sender)
     {
-        std::string name = sender->castType<MyGUI::Button>()->getCaption();
+        const std::string name(sender->getUserString("ListItemName"));
         eventItemSelected(name);
         eventWidgetSelected(sender);
     }

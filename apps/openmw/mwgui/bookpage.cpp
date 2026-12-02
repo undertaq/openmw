@@ -8,6 +8,7 @@
 #include "MyGUI_RenderManager.h"
 #include "MyGUI_TextureUtility.h"
 
+#include <components/misc/ideographiclinebreak.hpp>
 #include <components/misc/utf8stream.hpp>
 #include <components/sceneutil/depth.hpp>
 #include <components/settings/values.hpp>
@@ -332,6 +333,7 @@ namespace MWGui
         std::vector<Alignment> mSectionAlignment;
         std::vector<PartialText> mPartialWhitespace;
         std::vector<PartialText> mPartialWord;
+        Utf8Stream::UnicodeChar mLastWordChar = 0;
 
         TypesetBookImpl::Content const* mCurrentContent;
         Alignment mCurrentAlignment;
@@ -588,7 +590,8 @@ namespace MWGui
                     continue;
                 }
 
-                if (ucsBreakingSpace(stream.peek()) && !mPartialWord.empty())
+                if (!mPartialWord.empty()
+                    && (ucsBreakingSpace(stream.peek()) || Misc::canBreakAtIdeograph(mLastWordChar, stream.peek())))
                     add_partial_text();
 
                 int wordWidth = 0;
@@ -608,10 +611,12 @@ namespace MWGui
 
                 while (!stream.eof() && !ucsLineBreak(stream.peek()) && !ucsBreakingSpace(stream.peek()))
                 {
+                    if (stream.current() != origin && Misc::canBreakAtIdeograph(mLastWordChar, stream.peek()))
+                        break;
                     std::optional<MyGUI::GlyphInfo> info = getGlyphInfo(style->mFont, stream.peek());
                     if (info)
                         wordWidth += static_cast<int>(info->advance + info->bearingX);
-                    stream.consume();
+                    mLastWordChar = stream.consume();
                 }
 
                 Utf8Stream::Point extent = stream.current();
