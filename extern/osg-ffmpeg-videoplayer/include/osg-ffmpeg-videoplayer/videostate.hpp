@@ -143,7 +143,7 @@ struct VideoState {
 
     bool update();
 
-    void commitFrame();
+    double commitFrame();
 
     static void video_thread_loop(VideoState *is);
     static void decode_thread_loop(VideoState *is);
@@ -171,6 +171,8 @@ struct VideoState {
 
     osg::ref_ptr<osg::Texture2D> mTexture;
     osg::ref_ptr<osg::Image> mStagingImage;
+    double mStagingTime = 0.0;
+    double mDisplayedTime = 0.0;
     bool mImageIsStaged;
     std::mutex mStagingMutex;
 

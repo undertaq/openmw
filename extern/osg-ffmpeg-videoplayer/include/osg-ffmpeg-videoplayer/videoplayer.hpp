@@ -61,7 +61,8 @@ namespace Video
         /// @return Returns true if the video is still playing, false if we have reached the end of the video stream.
         bool update();
 
-        void commitFrame();
+        /// Present the most recently staged frame and return its timestamp in seconds.
+        double commitFrame();
 
         /// Stop the currently playing video, if a video is playing.
         void close();

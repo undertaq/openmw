@@ -58,10 +58,11 @@ bool VideoPlayer::update ()
     return false;
 }
 
-void VideoPlayer::commitFrame()
+double VideoPlayer::commitFrame()
 {
     if (mState)
-        mState->commitFrame();
+        return mState->commitFrame();
+    return 0.0;
 }
 
 osg::ref_ptr<osg::Texture2D> VideoPlayer::getVideoTexture()

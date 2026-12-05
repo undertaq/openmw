@@ -72,9 +72,9 @@ namespace MWGui
         return mPlayer->update();
     }
 
-    void VideoWidget::commitFrame()
+    double VideoWidget::commitFrame()
     {
-        mPlayer->commitFrame();
+        return mPlayer->commitFrame();
     }
 
     void VideoWidget::stop()

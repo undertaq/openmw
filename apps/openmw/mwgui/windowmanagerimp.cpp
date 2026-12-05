@@ -126,6 +126,7 @@
 #include "tradewindow.hpp"
 #include "trainingwindow.hpp"
 #include "travelwindow.hpp"
+#include "videosubtitles.hpp"
 #include "videowidget.hpp"
 #include "waitdialog.hpp"
 
@@ -2135,7 +2136,9 @@ namespace MWGui
 
     void WindowManager::playVideo(std::string_view name, bool allowSkipping, bool overrideSounds)
     {
-        mVideoWidget->playVideo("video\\" + std::string{ name });
+        const std::string path = "video\\" + std::string{ name };
+        mVideoWidget->playVideo(path);
+        VideoSubtitles subtitles(*mVideoWidget, *mResourceSystem->getVFS(), path);
 
         mVideoWidget->eventKeyButtonPressed.clear();
         mVideoBackground->eventKeyButtonPressed.clear();
@@ -2185,7 +2188,7 @@ namespace MWGui
                 if (mVideoWidget->isPaused())
                     mVideoWidget->resume();
 
-                mVideoWidget->commitFrame();
+                subtitles.update(mVideoWidget->commitFrame());
             }
             mStepFrame(mWindowVisible);
 

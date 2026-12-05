@@ -310,6 +310,7 @@ void VideoState::video_display(VideoPicture *vp)
             vp->rgbaFrame->linesize, (AVPixelFormat)vp->rgbaFrame->format, vp->rgbaFrame->width, vp->rgbaFrame->height,
             alignof(uint8_t));
         mStagingImage->dirty();
+        mStagingTime = vp->pts;
 
         if (!mTexture.get())
         {
@@ -319,6 +320,7 @@ void VideoState::video_display(VideoPicture *vp)
             mTexture->setWrap(osg::Texture::WRAP_S, osg::Texture::REPEAT);
             mTexture->setWrap(osg::Texture::WRAP_T, osg::Texture::REPEAT);
             mTexture->setImage(mStagingImage);
+            mDisplayedTime = mStagingTime;
             mStagingImage = nullptr;
         }
         else
@@ -664,7 +666,7 @@ bool VideoState::update()
     return !this->mVideoEnded;
 }
 
-void VideoState::commitFrame()
+double VideoState::commitFrame()
 {
     std::lock_guard lock(mStagingMutex);
     if (mImageIsStaged)
@@ -672,8 +674,10 @@ void VideoState::commitFrame()
         osg::ref_ptr<osg::Image> otherImage = mTexture->getImage();
         mTexture->setImage(mStagingImage);
         mStagingImage = otherImage;
+        mDisplayedTime = mStagingTime;
         mImageIsStaged = false;
     }
+    return mDisplayedTime;
 }
 
 int VideoState::stream_open(int stream_index, AVFormatContext *pFormatCtx)
