@@ -79,7 +79,10 @@ namespace OpenMW
             "\n\twin1250 - Central and Eastern European such as Polish, Czech, Slovak, Hungarian, Slovene, Bosnian, "
             "Croatian, Serbian (Latin script), Romanian and Albanian languages\n"
             "\n\twin1251 - Cyrillic alphabet such as Russian, Bulgarian, Serbian Cyrillic and other languages\n"
-            "\n\twin1252 - Western European (Latin) alphabet, used by default");
+            "\n\twin1252 - Western European (Latin) alphabet, used by default\n"
+            "\n\twin936 - Simplified Chinese (GBK)\n"
+            "\n\twin950 - Traditional Chinese (Big5)\n"
+            "\n\tutf8 - UTF-8 (Unicode)");
 
         addOption("fallback",
             bpo::value<Fallback::FallbackMap>()->default_value(Fallback::FallbackMap(), "")->multitoken()->composing(),

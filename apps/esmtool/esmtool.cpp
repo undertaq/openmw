@@ -81,7 +81,10 @@ Allowed options)");
             "\n\twin1250 - Central and Eastern European such as Polish, Czech, Slovak, Hungarian, Slovene, Bosnian, "
             "Croatian, Serbian (Latin script), Romanian and Albanian languages\n"
             "\n\twin1251 - Cyrillic alphabet such as Russian, Bulgarian, Serbian Cyrillic and other languages\n"
-            "\n\twin1252 - Western European (Latin) alphabet, used by default");
+            "\n\twin1252 - Western European (Latin) alphabet, used by default\n"
+            "\n\twin936 - Simplified Chinese (GBK)\n"
+            "\n\twin950 - Traditional Chinese (Big5)\n"
+            "\n\tutf8 - UTF-8 (Unicode)");
 
         addOption("game-format,g", bpo::value<ESM::GameFormat>(&info.gameFormat),
             "Override for auto-detected game format:\n"
@@ -183,7 +186,11 @@ Allowed options)");
 
         // Font encoding settings
         info.encoding = variables["encoding"].as<std::string>();
-        if (info.encoding != "win1250" && info.encoding != "win1251" && info.encoding != "win1252")
+        try
+        {
+            ToUTF8::calculateEncoding(info.encoding);
+        }
+        catch (const std::runtime_error&)
         {
             std::cout << info.encoding << " is not a valid encoding option.\n";
             info.encoding = "win1252";

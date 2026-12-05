@@ -47,3 +47,33 @@ Master game files and plugin files can only be enabled if they have been properl
 #.	Now you must activate the plugins you wish to use by checking the box next to their entry in the Content box list.
 #.	Load order can be changed simply by dragging the entries around within the list. Mods are loaded from the top down, so if one plugin depends on another, it must be lower on the list.
 #.	Click Play to run OpenMW with your game and enabled mods!
+
+Switching Morrowind translations
+--------------------------------
+
+The language selector on the Launcher's Data Files tab can load a translation
+from an external data folder. Create a UTF-8 file named ``language-packs.ini``
+beside your user ``openmw.cfg``. For example::
+
+    [Defaults]
+    defaultFont=magic_cards_regular
+    scrollFont=daedric_font
+
+    [ChineseTraditional]
+    label=繁體中文
+    data=D:/Mods/Traditional/Data Files
+    encoding=win936
+    content=tes3cn_Morrowind.esp, tes3cn_Tribunal.esp, tes3cn_Bloodmoon.esp
+    defaultFont=Chinese
+    scrollFont=Chinese
+
+Use a separate ``[ChineseSimplified]`` section for a Simplified Chinese pack.
+Set ``encoding`` to the encoding of that pack's ESP files. The example uses GBK.
+Place ``Chinese.omwfont`` and its ``Chinese.ttf`` in the pack's ``Fonts`` folder.
+Choosing a language swaps the configured data folder and plugins within the
+current content list. Choosing English restores the fonts listed under ``[Defaults]``.
+
+To share assets such as movies among packs, set ``sharedData`` in ``[Defaults]``
+to their common data folder. The Launcher loads this folder before the selected
+pack's data folder. An ``[English]`` section with a ``data`` folder and no
+``content`` entry can supply English subtitles while using the original English masters.

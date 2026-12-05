@@ -23,9 +23,10 @@ public:
     /**
      * Returns the names of all cells contained within the given content files
      * @param contentPaths the file paths of each content file to be examined
+     * @param encoding the encoding of legacy content files
      * @return the names of all cells
      */
-    QSet<QString> getCellNames(const QStringList& contentPaths);
+    QSet<QString> getCellNames(const QStringList& contentPaths, ToUTF8::FromType encoding);
 
 private:
     /**

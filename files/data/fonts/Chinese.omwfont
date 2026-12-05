@@ -1,0 +1,18 @@
+<MyGUI type="Resource" version="1.1">
+    <Resource type="ResourceTrueTypeFont">
+        <Property key="Source" value="Chinese.ttf"/>
+        <Property key="Antialias" value="true"/>
+        <Codes>
+            <Code range="32 126"/>
+            <Code range="160 255"/>
+            <Code range="8192 8303"/>
+            <Code range="9633"/>
+            <Code range="12288 12591"/>
+            <Code range="13312 19903"/>
+            <Code range="19968 40959"/>
+            <Code range="63744 64255"/>
+            <Code range="65040 65135"/>
+            <Code range="65280 65519"/>
+        </Codes>
+    </Resource>
+</MyGUI>

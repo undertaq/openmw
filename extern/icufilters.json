@@ -6,7 +6,14 @@
         "coll_ucadata": "exclude",
         "coll_tree": "exclude",
         "confusables": "exclude",
-        "conversion_mappings": "exclude",
+        "conversion_mappings": {
+            "includelist": [
+                "ibm-1373_P100-2002",
+                "ibm-1386_P100-2001",
+                "windows-936-2000",
+                "windows-950-2000"
+            ]
+        },
         "zone_tree": "exclude",
         "zone_supplemental": "exclude",
         "translit": "exclude",

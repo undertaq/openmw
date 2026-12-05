@@ -565,6 +565,23 @@ bool Config::GameSettings::hasMaster()
     return result;
 }
 
+void Config::GameSettings::setFallbackValue(const QString& name, const QString& value)
+{
+    const QString key = QStringLiteral("fallback");
+    const QString prefix = name + QLatin1Char(',');
+    for (auto* settings : { &mSettings, &mUserSettings })
+    {
+        for (auto it = settings->lowerBound(key); it != settings->upperBound(key);)
+        {
+            if (isUserSetting(it.value()) && it->value.startsWith(prefix, Qt::CaseInsensitive))
+                it = settings->erase(it);
+            else
+                ++it;
+        }
+    }
+    setMultiValue(key, { prefix + value });
+}
+
 void Config::GameSettings::setContentList(
     const QList<SettingValue>& dirNames, const QList<SettingValue>& archiveNames, const QStringList& fileNames)
 {

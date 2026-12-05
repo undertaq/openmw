@@ -8,10 +8,12 @@
 #include <components/files/openfile.hpp>
 #include <components/files/qtconversion.hpp>
 
-QSet<QString> CellNameLoader::getCellNames(const QStringList& contentPaths)
+QSet<QString> CellNameLoader::getCellNames(const QStringList& contentPaths, ToUTF8::FromType encoding)
 {
     QSet<QString> cellNames;
+    ToUTF8::Utf8Encoder encoder(encoding);
     ESM::ESMReader esmReader;
+    esmReader.setEncoder(&encoder);
 
     // Loop through all content files
     for (const QString& contentPath : contentPaths)

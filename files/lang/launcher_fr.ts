@@ -398,6 +398,30 @@ to default Morrowind fonts. Check this box if you still prefer original fonts ov
         <source>&amp;Open Path in File Explorer</source>
         <translation>&amp;Ouvrir l&apos;emplacement dans l&apos;explorateur de fichiers</translation>
     </message>
+    <message>
+        <source>Simplified Chinese (GBK)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Traditional Chinese (Big5)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>UTF-8</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Select the game language and its external data files.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Language pack</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Missing language pack files in %1</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>Launcher::GraphicsPage</name>

@@ -401,6 +401,30 @@ de ordinarie fonterna i Morrowind. Bocka denna ruta om du ändå föredrar ordin
         <source>&amp;Open Path in File Explorer</source>
         <translation>Öppna katalogen i filutforskaren</translation>
     </message>
+    <message>
+        <source>Simplified Chinese (GBK)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Traditional Chinese (Big5)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>UTF-8</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Select the game language and its external data files.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Language pack</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Missing language pack files in %1</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>Launcher::GraphicsPage</name>

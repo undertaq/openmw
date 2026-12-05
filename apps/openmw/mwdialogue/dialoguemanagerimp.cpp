@@ -401,15 +401,27 @@ namespace MWDialogue
 
         std::list<std::string> keywordList;
         const auto& store = MWBase::Environment::get().getESMStore()->get<ESM::Dialogue>();
-        for (const auto& [topic, topicInfo] : mActorKnownTopics)
+        for (const ESM::RefId& knownTopic : mKnownTopics)
         {
-            // does the player know the topic?
-            if (mKnownTopics.contains(topic))
-                keywordList.push_back(store.find(topic)->mStringId);
+            const ESM::Dialogue* topic = store.search(knownTopic);
+            if (topic == nullptr)
+                continue;
+
+            // Existing saves and AddTopic scripts can refer to a topic by its untranslated name.
+            const std::string_view canonical = mTranslationDataStorage.topicStandardForm(topic->mStringId);
+            if (canonical != topic->mStringId)
+            {
+                const ESM::RefId translated = ESM::RefId::stringRefId(canonical);
+                if (mActorKnownTopics.contains(translated))
+                    topic = store.find(translated);
+            }
+
+            if (mActorKnownTopics.contains(topic->mId))
+                keywordList.push_back(topic->mStringId);
         }
 
-        // sort again, because the previous sort was case-sensitive
         keywordList.sort(Misc::StringUtils::ciLess);
+        keywordList.unique();
         return keywordList;
     }
 
@@ -691,9 +703,23 @@ namespace MWDialogue
             ESM::DialogueState state;
             state.load(reader);
 
+            const auto& dialogues = store.get<ESM::Dialogue>();
             for (const auto& knownTopic : state.mKnownTopics)
-                if (store.get<ESM::Dialogue>().search(knownTopic))
+            {
+                if (dialogues.search(knownTopic))
                     mKnownTopics.insert(knownTopic);
+                else if (const auto* name = knownTopic.getIf<ESM::StringRefId>())
+                {
+                    // A different language pack may supply this topic only under its translated ID.
+                    const std::string_view canonical = mTranslationDataStorage.topicStandardForm(name->getValue());
+                    if (canonical != name->getValue())
+                    {
+                        const auto translated = ESM::RefId::stringRefId(canonical);
+                        if (dialogues.search(translated))
+                            mKnownTopics.insert(translated);
+                    }
+                }
+            }
 
             mChangedFactionReaction = state.mChangedFactionReaction;
         }

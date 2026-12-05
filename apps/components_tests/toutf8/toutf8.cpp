@@ -143,6 +143,42 @@ namespace
         Values(Params{ ToUTF8::WINDOWS_1251, "russian-win1251.txt", "russian-utf8.txt" },
             Params{ ToUTF8::WINDOWS_1252, "french-win1252.txt", "french-utf8.txt" }));
 
+    TEST(Utf8EncoderTest, convertsSimplifiedChineseWindowsCodePage)
+    {
+        Utf8Encoder encoder(calculateEncoding("win936"));
+        const std::string_view legacy = "A\xBC\xF2\xCC\xE5\xD6\xD0\xCE\xC4";
+        const std::string_view utf8 = "A\xE7\xAE\x80\xE4\xBD\x93\xE4\xB8\xAD\xE6\x96\x87";
+        EXPECT_EQ(encoder.getUtf8(legacy), utf8);
+        EXPECT_EQ(encoder.getLegacyEnc(utf8), legacy);
+    }
+
+    TEST(Utf8EncoderTest, convertsTraditionalChineseWindowsCodePage)
+    {
+        Utf8Encoder encoder(calculateEncoding("win950"));
+        const std::string_view legacy = "A\xC1\x63\xC5\xE9\xA4\xA4\xA4\xE5";
+        const std::string_view utf8 = "A\xE7\xB9\x81\xE9\xAB\x94\xE4\xB8\xAD\xE6\x96\x87";
+        EXPECT_EQ(encoder.getUtf8(legacy), utf8);
+        EXPECT_EQ(encoder.getLegacyEnc(utf8), legacy);
+    }
+
+    TEST(Utf8EncoderTest, passesThroughUtf8UpToFirstNull)
+    {
+        Utf8Encoder encoder(calculateEncoding("utf8"));
+        const std::string_view input("A\xE4\xB8\xAD\0extra", 10);
+        EXPECT_EQ(encoder.getUtf8(input), input.substr(0, 4));
+        EXPECT_EQ(encoder.getLegacyEnc(input), input.substr(0, 4));
+    }
+
+    TEST(StatelessUtf8EncoderTest, convertsMultibyteInputUpToFirstNull)
+    {
+        StatelessUtf8Encoder encoder(calculateEncoding("win950"));
+        std::string buffer;
+        const std::string_view input("\xA4\xA4\0extra", 8);
+        const std::string_view result = encoder.getUtf8(input, BufferAllocationPolicy::FitToRequiredSize, buffer);
+        EXPECT_EQ(result, "\xE4\xB8\xAD");
+        EXPECT_EQ(result.size(), buffer.size());
+    }
+
     TEST(StatelessUtf8EncoderTest, shouldCleanupBuffer)
     {
         std::string buffer;

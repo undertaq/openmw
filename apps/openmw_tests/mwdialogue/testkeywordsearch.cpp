@@ -31,6 +31,19 @@ TEST_F(KeywordSearchTest, keyword_test_conflict_resolution)
     EXPECT_EQ(std::string(matches.rbegin()->mBeg, matches.rbegin()->mEnd), "lock switch");
 }
 
+TEST_F(KeywordSearchTest, discoversChineseTopicsInsideUnspacedDialogue)
+{
+    MWDialogue::KeywordSearch search;
+    search.seed("戒指", "ring");
+    search.seed("ring", "ring");
+    const std::string text = "我发誓他们拿走了我的戒指。spring";
+    std::vector<MWDialogue::KeywordSearch::Match> matches;
+    search.highlightKeywords(text.begin(), text.end(), matches);
+    ASSERT_EQ(matches.size(), 1);
+    EXPECT_EQ(matches[0].getDisplayName(), "戒指");
+    EXPECT_EQ(matches[0].mTopicId, "ring");
+}
+
 TEST_F(KeywordSearchTest, keyword_test_conflict_resolution2)
 {
     MWDialogue::KeywordSearch search;

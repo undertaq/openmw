@@ -93,6 +93,7 @@ namespace Config
         bool writeFileWithComments(QFile& file);
 
         QList<SettingValue> getArchiveList() const;
+        void setFallbackValue(const QString& name, const QString& value);
         void setContentList(
             const QList<SettingValue>& dirNames, const QList<SettingValue>& archiveNames, const QStringList& fileNames);
         QList<SettingValue> getContentList() const;

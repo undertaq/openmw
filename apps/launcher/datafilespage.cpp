@@ -10,6 +10,7 @@
 #include <QPair>
 #include <QProgressDialog>
 #include <QPushButton>
+#include <QSettings>
 #include <QTimer>
 
 #include <algorithm>
@@ -43,6 +44,8 @@ const char* Launcher::DataFilesPage::mDefaultContentListName = "Default";
 
 namespace
 {
+    constexpr int EncodingRole = Qt::UserRole + 1;
+
     void contentSubdirs(const QString& path, QStringList& dirs)
     {
         static const QStringList fileFilter{
@@ -168,16 +171,57 @@ Launcher::DataFilesPage::DataFilesPage(const Files::ConfigurationManager& cfg, C
     ui.directoryListWidget->installEventFilter(this);
 
     mSelector = new ContentSelectorView::ContentSelector(ui.contentSelectorWidget, /*showOMWScripts=*/true);
-    const QString encoding = mGameSettings.value("encoding", { "win1252" }).value;
-    mSelector->setEncoding(encoding);
-
-    QVector<std::pair<QString, QString>> languages = { { "English", tr("English") }, { "French", tr("French") },
-        { "German", tr("German") }, { "Italian", tr("Italian") }, { "Polish", tr("Polish") },
-        { "Russian", tr("Russian") }, { "Spanish", tr("Spanish") } };
-
-    for (auto lang : languages)
+    const struct
     {
-        mSelector->languageBox()->addItem(lang.second, lang.first);
+        QString mName;
+        QString mLabel;
+        QString mEncoding;
+    } languages[] = { { "English", tr("English"), "win1252" }, { "French", tr("French"), "win1252" },
+        { "German", tr("German"), "win1252" }, { "Italian", tr("Italian"), "win1252" },
+        { "Polish", tr("Polish"), "win1250" }, { "Russian", tr("Russian"), "win1251" },
+        { "Spanish", tr("Spanish"), "win1252" }, { "ChineseSimplified", tr("Simplified Chinese (GBK)"), "win936" },
+        { "ChineseTraditional", tr("Traditional Chinese (Big5)"), "win950" }, { "UTF8", tr("UTF-8"), "utf8" } };
+
+    QComboBox* const languageBox = mSelector->languageBox();
+    const auto packFile = Files::pathToQString(mCfgMgr.getUserConfigPath() / "language-packs.ini");
+    QSettings packs(packFile, QSettings::IniFormat);
+    const QDir base = QFileInfo(packFile).absoluteDir();
+    const QString shared = packs.value("Defaults/sharedData").toString();
+    if (!shared.isEmpty())
+        mSharedLanguageDirectory = QDir::cleanPath(base.absoluteFilePath(shared));
+    mDefaultFont = packs.value("Defaults/defaultFont").toString();
+    mScrollFont = packs.value("Defaults/scrollFont").toString();
+    for (const auto& language : languages)
+    {
+        packs.beginGroup(language.mName);
+        const QString directory = packs.value("data").toString();
+        QString label = language.mLabel;
+        QString encoding = language.mEncoding;
+        if (!directory.isEmpty())
+        {
+            mLanguagePacks.insert(language.mName,
+                { QDir::cleanPath(base.absoluteFilePath(directory)), packs.value("content").toStringList(),
+                    packs.value("defaultFont", mDefaultFont).toString(),
+                    packs.value("scrollFont", mScrollFont).toString() });
+            label = packs.value("label", label).toString();
+            encoding = packs.value("encoding", encoding).toString();
+        }
+        packs.endGroup();
+        languageBox->addItem(label, language.mName);
+        languageBox->setItemData(languageBox->count() - 1, encoding, EncodingRole);
+    }
+    if (!mLanguagePacks.isEmpty())
+    {
+        languageBox->setToolTip(tr("Select the game language and its external data files."));
+        // A pack may use a different encoding from the standalone files for this language.
+        for (const auto& language : languages)
+        {
+            if (languageBox->findData(language.mEncoding, EncodingRole) < 0)
+            {
+                languageBox->addItem(language.mLabel, language.mEncoding);
+                languageBox->setItemData(languageBox->count() - 1, language.mEncoding, EncodingRole);
+            }
+        }
     }
 
     mNewProfileDialog = new TextInputDialog(tr("New Content List"), tr("Content List name:"), this);
@@ -211,6 +255,25 @@ Launcher::DataFilesPage::DataFilesPage(const Files::ConfigurationManager& cfg, C
     mReloadCellsTimer->setSingleShot(true);
     mReloadCellsTimer->setInterval(200);
     connect(mReloadCellsTimer, &QTimer::timeout, this, &DataFilesPage::onReloadCellsTimerTimeout);
+    connect(languageBox, &QComboBox::activated, this, [this, languageBox]() {
+        const auto pack = mLanguagePacks.constFind(languageBox->currentData().toString());
+        if (pack != mLanguagePacks.cend())
+        {
+            const QDir dir(pack->mDirectory);
+            if (!dir.exists() || std::any_of(pack->mContent.cbegin(), pack->mContent.cend(), [&](const QString& file) {
+                    return !QFileInfo(dir.filePath(file)).isFile();
+                }))
+            {
+                languageBox->setCurrentIndex(mPreviousLanguageIndex);
+                QMessageBox::warning(
+                    this, tr("Language pack"), tr("Missing language pack files in %1").arg(dir.path()));
+                return;
+            }
+        }
+        mPreviousLanguageIndex = languageBox->currentIndex();
+        refreshDataFilesView();
+        slotAddonDataChanged();
+    });
 
     // Call manually to indicate all changes to addon data during startup.
     onReloadCellsTimerTimeout();
@@ -336,6 +399,27 @@ bool Launcher::DataFilesPage::loadSettings()
 {
     ui.navMeshMaxSizeSpinBox->setValue(getMaxNavMeshDbFileSizeMiB());
 
+    QComboBox* const languageBox = mSelector->languageBox();
+    const QString encoding = mGameSettings.value("encoding", { "win1252" }).value;
+    int languageIndex = languageBox->findData(mLauncherSettings.getLanguage());
+    if (languageIndex < 0 || languageBox->itemData(languageIndex, EncodingRole).toString() != encoding)
+        languageIndex = languageBox->findData(encoding, EncodingRole);
+    // Configs written before language packs distinguished the two Chinese entries by encoding alone.
+    for (const auto& dir : mGameSettings.getDataDirs())
+    {
+        for (auto it = mLanguagePacks.cbegin(); it != mLanguagePacks.cend(); ++it)
+        {
+            if (QDir(dir.value) == QDir(it->mDirectory))
+            {
+                const int index = languageBox->findData(it.key());
+                if (languageBox->itemData(index, EncodingRole).toString() == encoding)
+                    languageIndex = index;
+            }
+        }
+    }
+    languageBox->setCurrentIndex(std::max(0, languageIndex));
+    mPreviousLanguageIndex = languageBox->currentIndex();
+
     QStringList profiles = mLauncherSettings.getContentLists();
     QString currentProfile = mLauncherSettings.getCurrentContentListName();
 
@@ -348,23 +432,12 @@ bool Launcher::DataFilesPage::loadSettings()
     if (!currentProfile.isEmpty())
         addProfile(currentProfile, true);
 
-    auto language = mLauncherSettings.getLanguage();
-
-    for (int i = 0; i < mSelector->languageBox()->count(); ++i)
-    {
-        QString languageItem = mSelector->languageBox()->itemData(i).toString();
-        if (language == languageItem)
-        {
-            mSelector->languageBox()->setCurrentIndex(i);
-            break;
-        }
-    }
-
     return true;
 }
 
 void Launcher::DataFilesPage::populateFileViews(const QString& contentModelName)
 {
+    mSelector->setEncoding(mSelector->languageBox()->currentData(EncodingRole).toString());
     mSelector->clearFiles();
     ui.archiveListWidget->clear();
     ui.directoryListWidget->clear();
@@ -378,6 +451,44 @@ void Launcher::DataFilesPage::populateFileViews(const QString& contentModelName)
             directories.end());
         for (const auto& dir : contentModelDirectories)
             directories.push_back(mGameSettings.processPathSettingValue({ dir }));
+    }
+
+    QStringList content = mLauncherSettings.getContentListFiles(contentModelName);
+    if (!mLanguagePacks.isEmpty() && content.contains("Morrowind.esm", Qt::CaseInsensitive))
+    {
+        const auto active = mLanguagePacks.value(mSelector->languageBox()->currentData().toString());
+        // Replace the old pack in its load-order slot, leaving other mods in place.
+        auto firstDirectory = directories.size();
+        for (auto i = directories.size(); i-- > 0;)
+        {
+            const auto& dir = directories.at(i);
+            const QDir path(dir.value);
+            const bool sharedDirectory = !mSharedLanguageDirectory.isEmpty() && path == QDir(mSharedLanguageDirectory);
+            if (mGameSettings.isUserSetting(dir)
+                && (sharedDirectory || std::any_of(mLanguagePacks.cbegin(), mLanguagePacks.cend(),
+                        [&](const LanguagePack& pack) { return path == QDir(pack.mDirectory); })))
+            {
+                firstDirectory = i;
+                directories.removeAt(i);
+            }
+        }
+        if (!active.mDirectory.isEmpty())
+        {
+            if (!mSharedLanguageDirectory.isEmpty())
+                directories.insert(firstDirectory++, mGameSettings.processPathSettingValue({ mSharedLanguageDirectory }));
+            directories.insert(firstDirectory, mGameSettings.processPathSettingValue({ active.mDirectory }));
+        }
+
+        for (const LanguagePack& pack : mLanguagePacks)
+            for (const QString& file : pack.mContent)
+                if (!active.mContent.contains(file, Qt::CaseInsensitive))
+                    content.erase(
+                        std::remove_if(content.begin(), content.end(),
+                            [&](const QString& item) { return item.compare(file, Qt::CaseInsensitive) == 0; }),
+                        content.end());
+        for (const QString& file : active.mContent)
+            if (!content.contains(file, Qt::CaseInsensitive))
+                content.append(file);
     }
 
     mDataLocal = mGameSettings.getDataLocal();
@@ -503,14 +614,13 @@ void Launcher::DataFilesPage::populateFileViews(const QString& contentModelName)
     }
 
     QStringList nonUserContent;
-    for (const auto& content : mGameSettings.getContentList())
+    for (const auto& entry : mGameSettings.getContentList())
     {
-        if (!mGameSettings.isUserSetting(content))
-            nonUserContent.push_back(content.value);
+        if (!mGameSettings.isUserSetting(entry))
+            nonUserContent.push_back(entry.value);
     }
     mSelector->setNonUserContent(nonUserContent);
-    mSelector->setProfileContent(mLauncherSettings.getContentListFiles(contentModelName),
-        mLauncherSettings.getUserFilesInOrder(contentModelName));
+    mSelector->setProfileContent(content, mLauncherSettings.getUserFilesInOrder(contentModelName));
 }
 
 void Launcher::DataFilesPage::saveSettings(const QString& profile)
@@ -552,21 +662,20 @@ void Launcher::DataFilesPage::saveSettings(const QString& profile)
     mLauncherSettings.setContentList(profileName, dirNames, archiveNames, fileNames, mSelector->userFilesInOrder());
     mGameSettings.setContentList(dirList, selectedArchivePaths(), fileNames);
 
-    QString language(mSelector->languageBox()->currentData().toString());
-
-    mLauncherSettings.setLanguage(language);
-
-    if (language == QLatin1String("Polish"))
+    QComboBox* const languageBox = mSelector->languageBox();
+    mLauncherSettings.setLanguage(languageBox->currentData().toString());
+    mGameSettings.setValue(QLatin1String("encoding"), { languageBox->currentData(EncodingRole).toString() });
+    if (!mLanguagePacks.isEmpty())
     {
-        mGameSettings.setValue(QLatin1String("encoding"), { "win1250" });
-    }
-    else if (language == QLatin1String("Russian"))
-    {
-        mGameSettings.setValue(QLatin1String("encoding"), { "win1251" });
-    }
-    else
-    {
-        mGameSettings.setValue(QLatin1String("encoding"), { "win1252" });
+        const auto active = mLanguagePacks.constFind(languageBox->currentData().toString());
+        const bool hasPack
+            = active != mLanguagePacks.cend() && fileNames.contains("Morrowind.esm", Qt::CaseInsensitive);
+        const QString defaultFont = hasPack ? active->mDefaultFont : mDefaultFont;
+        const QString scrollFont = hasPack ? active->mScrollFont : mScrollFont;
+        if (!defaultFont.isEmpty())
+            mGameSettings.setFallbackValue("Fonts_Font_0", defaultFont);
+        if (!scrollFont.isEmpty())
+            mGameSettings.setFallbackValue("Fonts_Font_2", scrollFont);
     }
 }
 
@@ -1030,10 +1139,12 @@ void Launcher::DataFilesPage::onReloadCellsTimerTimeout()
     for (const ContentSelectorModel::EsmFile* item : items)
         selectedFiles.append(item->filePath());
 
-    if (mSelectedFiles != selectedFiles)
+    const QString encoding = mSelector->languageBox()->currentData(EncodingRole).toString();
+    if (mSelectedFiles != selectedFiles || mCellNamesEncoding != encoding)
     {
         const std::lock_guard lock(mReloadCellsMutex);
         mSelectedFiles = std::move(selectedFiles);
+        mCellNamesEncoding = encoding;
         mReloadCells = true;
         mStartReloadCells.notify_one();
     }
@@ -1042,22 +1153,19 @@ void Launcher::DataFilesPage::onReloadCellsTimerTimeout()
 void Launcher::DataFilesPage::reloadCells()
 {
     QStringList selectedFiles;
+    QString encoding;
     std::unique_lock lock(mReloadCellsMutex);
 
     while (true)
     {
-        if (mAbortReloadCells)
-            return;
-
-        mStartReloadCells.wait(lock);
+        mStartReloadCells.wait(lock, [this] { return mAbortReloadCells || mReloadCells; });
 
         if (mAbortReloadCells)
             return;
 
-        if (!std::exchange(mReloadCells, false))
-            continue;
-
+        mReloadCells = false;
         const QStringList newSelectedFiles = mSelectedFiles;
+        const QString newEncoding = mCellNamesEncoding;
 
         lock.unlock();
 
@@ -1066,12 +1174,14 @@ void Launcher::DataFilesPage::reloadCells()
             if (QFile::exists(v))
                 filteredFiles.append(v);
 
-        if (selectedFiles != filteredFiles)
+        if (selectedFiles != filteredFiles || encoding != newEncoding)
         {
             selectedFiles = std::move(filteredFiles);
+            encoding = newEncoding;
 
             CellNameLoader cellNameLoader;
-            QSet<QString> set = cellNameLoader.getCellNames(selectedFiles);
+            QSet<QString> set
+                = cellNameLoader.getCellNames(selectedFiles, ToUTF8::calculateEncoding(encoding.toStdString()));
             QStringList cellNamesList(set.begin(), set.end());
             std::sort(cellNamesList.begin(), cellNamesList.end());
 

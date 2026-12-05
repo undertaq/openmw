@@ -1,4 +1,5 @@
 #include <components/esm3/esmwriter.hpp>
+#include <components/toutf8/toutf8.hpp>
 
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
@@ -49,6 +50,19 @@ namespace ESM
             writer.setFormatVersion(MaxLimitedSizeStringsFormatVersion);
             writer.save(stream);
             EXPECT_THROW(writer.writeMaybeFixedSizeString(generateRandomString(33), 32), std::runtime_error);
+        }
+
+        TEST_F(Esm3EsmWriterTest, padsFixedSubrecordsUsingTheEncodedByteCount)
+        {
+            ToUTF8::Utf8Encoder encoder(ToUTF8::WINDOWS_950);
+            std::ostringstream stream;
+            ESMWriter writer;
+            writer.setEncoder(&encoder);
+            writer.save(stream);
+            writer.startRecord(REC_FACT, 0);
+            writer.writeHNString("RNAM", "\xE4\xB8\xAD", 4);
+            writer.endRecord(REC_FACT);
+            EXPECT_TRUE(stream.str().ends_with(std::string_view("RNAM\x04\0\0\0\xA4\xA4\0\0", 12)));
         }
 
         struct Esm3EsmWriterRefIdSizeTest : TestWithParam<std::pair<RefId, std::size_t>>

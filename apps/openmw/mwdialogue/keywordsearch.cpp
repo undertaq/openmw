@@ -1,7 +1,11 @@
 #include "keywordsearch.hpp"
 
 #include <algorithm>
+#include <memory>
 #include <stdexcept>
+
+#include <unicode/uchar.h>
+#include <unicode/utf8.h>
 
 #include <components/misc/strings/algorithm.hpp>
 #include <components/misc/strings/lower.hpp>
@@ -9,6 +13,16 @@
 
 namespace
 {
+    bool startsWithIdeograph(MWDialogue::KeywordSearch::Point it, MWDialogue::KeywordSearch::Point end)
+    {
+        if (!U8_IS_LEAD(*it))
+            return false;
+        int offset = 0;
+        UChar32 codePoint;
+        U8_NEXT(std::to_address(it), offset, end - it, codePoint);
+        return codePoint >= 0 && u_hasBinaryProperty(codePoint, UCHAR_IDEOGRAPHIC);
+    }
+
     std::string_view removePseudoAsterisks(std::string_view phrase)
     {
         std::size_t lastNonAsteriskPos = phrase.find_last_not_of('\x7F');
@@ -43,7 +57,7 @@ namespace MWDialogue
                 Point prev = i;
                 --prev;
                 constexpr std::string_view wordSeparators = "\n\r \t'\"([";
-                if (wordSeparators.find(*prev) == std::string_view::npos)
+                if (wordSeparators.find(*prev) == std::string_view::npos && !startsWithIdeograph(i, end))
                     continue;
             }
 

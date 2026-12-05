@@ -210,16 +210,14 @@ namespace ESM
 
     void ESMWriter::writeHNString(NAME name, std::string_view data, size_t size)
     {
-        assert(data.size() <= size);
+        std::string bytes(mEncoder != nullptr ? mEncoder->getLegacyEnc(data) : data);
+        if (bytes.size() > size)
+            throw std::runtime_error(
+                "Fixed string data is too long: " + std::to_string(bytes.size()) + " > " + std::to_string(size));
+        // Empty strings (notably DELE) have a terminator in addition to the requested padding.
+        bytes.resize(size + (data.empty() ? 1 : 0));
         startSubRecord(name);
-        writeHString(data);
-
-        if (data.size() < size)
-        {
-            for (size_t i = data.size(); i < size; ++i)
-                write("\0", 1);
-        }
-
+        write(bytes.data(), bytes.size());
         endRecord(name);
     }
 

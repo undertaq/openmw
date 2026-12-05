@@ -63,3 +63,43 @@ The ``font size`` setting accepts clamped values in range from 12 to 18.
 Any Size property in the ``.omwfont`` file has no effect because the engine overrides it.
 
 The engine automatically takes UI scaling factor into account, so don't account for it when tweaking the settings.
+
+Chinese text in existing ESP files
+----------------------------------
+
+In the launcher's **Data Files** tab, select the encoding used when the ESP was saved.
+You can also set it in your user ``openmw.cfg``.
+
+==========================  ================================  ====================
+Encoding of the ESP         Launcher selection                openmw.cfg setting
+==========================  ================================  ====================
+GBK (Windows CP936)         Simplified Chinese (GBK)          ``encoding=win936``
+Big5 (Windows CP950)        Traditional Chinese (Big5)        ``encoding=win950``
+UTF-8 (either script)       UTF-8                             ``encoding=utf8``
+==========================  ================================  ====================
+
+One encoding applies to all loaded legacy ESM and ESP files. If you are unsure how a file was saved,
+run ``esmtool dump --encoding win950 "MyMod.esp"`` and inspect a known name or line of dialogue.
+Repeat with ``win936`` or ``utf8`` until the text matches. Use a UTF-8-capable terminal for the preview.
+
+Some translations rename dialogue topics. To let players use topics learned under their original names,
+place a ``.top`` file with the same base name as the translation ESP in an enabled data directory.
+Each line contains the original topic name, a tab, and the translated topic name, in the ESP's encoding.
+OpenMW shows the translated topic and uses its replies when the NPC can discuss it.
+
+Menus, dialogue, books, and scrolls also need a font with Chinese glyphs.
+
+#. Choose a TrueType font with the characters your mod uses. An SC font uses mainland glyph shapes,
+   while a TC font uses Taiwanese shapes. A UTF-8 ESP can contain both scripts.
+#. In an enabled data directory, create a ``Fonts`` folder and place a copy of your font there
+   as ``Chinese.ttf``. OpenMW's included ``Chinese.omwfont`` reads that filename.
+#. Set the following entries in your user ``openmw.cfg``, replacing any existing values for those keys, and restart OpenMW.
+
+   .. code-block:: openmwcfg
+
+      fallback=Fonts_Font_0,Chinese
+      fallback=Fonts_Font_2,Chinese
+
+If the preview is correct but individual characters appear as boxes in the game, check that the font
+contains those glyphs. For rare characters outside the supplied ranges, copy ``Chinese.omwfont`` into the
+same ``Fonts`` folder and add their decimal Unicode code points to its ``Codes`` list.

@@ -4,43 +4,14 @@
 #include <cassert>
 #include <ios>
 #include <iterator>
+#include <limits>
 #include <stdexcept>
+
+#include <unicode/ucnv.h>
 
 #include <components/debug/debuglog.hpp>
 
-/* This file contains the code to translate from WINDOWS-1252 (native
-   charset used in English version of Morrowind) to UTF-8. The library
-   is designed to be extened to support more source encodings later,
-   which means that we may add support for Russian, Polish and Chinese
-   files and so on.
-
-   The code does not depend on any external library at
-   runtime. Instead, it uses a pregenerated table made with iconv (see
-   gen_iconv.cpp and the Makefile) which is located in tables_gen.hpp.
-
-   This is both faster and uses less dependencies. The tables would
-   only need to be regenerated if we are adding support more input
-   encodings. As such, there is no need to make the generator code
-   platform independent.
-
-   The library is optimized for the case of pure ASCII input strings,
-   which is the vast majority of cases at least for the English
-   version. A test of my version of Morrowind.esm got 130 non-ASCII vs
-   236195 ASCII strings, or less than 0.06% of strings containing
-   non-ASCII characters.
-
-   To optmize for this, ff the first pass of the string does not find
-   any non-ASCII characters, the entire string is passed along without
-   any modification.
-
-   Most of the non-ASCII strings are books, and are quite large. (The
-   non-ASCII characters are typically starting and ending quotation
-   marks.) Within these, almost all the characters are ASCII. For this
-   purpose, the library is also optimized for mostly-ASCII contents
-   even in the cases where some conversion is necessary.
- */
-
-// Generated tables
+// Single-byte encodings use generated lookup tables. Multibyte code pages use ICU.
 #include "tablesgen.hpp"
 
 using namespace ToUTF8;
@@ -52,18 +23,22 @@ namespace
         return std::find_if(input.begin(), input.end(), [](unsigned char v) { return v == 0 || v >= 128; });
     }
 
-    std::span<const signed char> getTranslationArray(FromType sourceEncoding)
+    const signed char* getTranslationArray(FromType sourceEncoding)
     {
         switch (sourceEncoding)
         {
             case ToUTF8::WINDOWS_1252:
-                return { ToUTF8::windows_1252, std::size(ToUTF8::windows_1252) };
+                return ToUTF8::windows_1252;
             case ToUTF8::WINDOWS_1250:
-                return { ToUTF8::windows_1250, std::size(ToUTF8::windows_1250) };
+                return ToUTF8::windows_1250;
             case ToUTF8::WINDOWS_1251:
-                return { ToUTF8::windows_1251, std::size(ToUTF8::windows_1251) };
+                return ToUTF8::windows_1251;
             case ToUTF8::CP437:
-                return { ToUTF8::cp437, std::size(ToUTF8::cp437) };
+                return ToUTF8::cp437;
+            case ToUTF8::WINDOWS_936:
+            case ToUTF8::WINDOWS_950:
+            case ToUTF8::UTF8:
+                return nullptr;
         }
         throw std::logic_error("Invalid source encoding: " + std::to_string(sourceEncoding));
     }
@@ -95,10 +70,57 @@ namespace
                 break;
         }
     }
+
+    std::string_view convertMultibyte(std::string_view input, FromType encoding, bool toUtf8,
+        BufferAllocationPolicy bufferAllocationPolicy, std::string& buffer)
+    {
+        const auto firstNonAscii = skipAscii(input);
+        if (firstNonAscii == input.end() || *firstNonAscii == 0)
+            return input.substr(0, firstNonAscii - input.begin());
+
+        input = input.substr(0, input.find('\0', firstNonAscii - input.begin()));
+        if (encoding == UTF8)
+            return input;
+
+        constexpr auto maxLength = std::numeric_limits<int32_t>::max();
+        if (input.size() > maxLength)
+            throw std::length_error("String too large for ICU character conversion");
+
+        // Use the converter names directly so the bundled ICU build does not need alias data.
+        const char* name = encoding == WINDOWS_936 ? "windows-936-2000" : "windows-950-2000";
+        UErrorCode status = U_ZERO_ERROR;
+        icu::LocalUConverterPointer converter(ucnv_open(name, &status));
+        if (U_FAILURE(status))
+            throw std::runtime_error(std::string("Failed to open ICU converter ") + name + ": " + u_errorName(status));
+
+        const auto convert = [&] {
+            const auto capacity = static_cast<int32_t>(std::min<std::size_t>(buffer.size(), maxLength));
+            const auto length = static_cast<int32_t>(input.size());
+            if (toUtf8)
+                return ucnv_toAlgorithmic(
+                    UCNV_UTF8, converter.getAlias(), buffer.data(), capacity, input.data(), length, &status);
+            return ucnv_fromAlgorithmic(
+                converter.getAlias(), UCNV_UTF8, buffer.data(), capacity, input.data(), length, &status);
+        };
+
+        int32_t length = convert();
+        if (status == U_BUFFER_OVERFLOW_ERROR)
+        {
+            resize(length, bufferAllocationPolicy, buffer);
+            status = U_ZERO_ERROR;
+            length = convert();
+        }
+        if (U_FAILURE(status))
+            throw std::runtime_error(std::string("Failed to convert text with ") + name + ": " + u_errorName(status));
+
+        resize(length, bufferAllocationPolicy, buffer);
+        return std::string_view(buffer.data(), length);
+    }
 }
 
 StatelessUtf8Encoder::StatelessUtf8Encoder(FromType sourceEncoding)
     : mTranslationArray(getTranslationArray(sourceEncoding))
+    , mSourceEncoding(sourceEncoding)
 {
 }
 
@@ -108,11 +130,8 @@ std::string_view StatelessUtf8Encoder::getUtf8(
     if (input.empty())
         return input;
 
-    // Note: The rest of this function is designed for single-character
-    // input encodings only. It also assumes that the input encoding
-    // shares its first 128 values (0-127) with ASCII. There are no plans
-    // to add more encodings to this module (we are using utf8 for new
-    // content files), so that shouldn't be an issue.
+    if (mTranslationArray == nullptr)
+        return convertMultibyte(input, mSourceEncoding, true, bufferAllocationPolicy, buffer);
 
     // Compute output length, and check for pure ascii input at the same
     // time.
@@ -146,11 +165,8 @@ std::string_view StatelessUtf8Encoder::getLegacyEnc(
     if (input.empty())
         return input;
 
-    // TODO: The rest of this function is designed for single-character
-    // input encodings only. It also assumes that the input the input
-    // encoding shares its first 128 values (0-127) with ASCII. These
-    // conditions must be checked again if you add more input encodings
-    // later.
+    if (mTranslationArray == nullptr)
+        return convertMultibyte(input, mSourceEncoding, false, bufferAllocationPolicy, buffer);
 
     // Compute output length, and check for pure ascii input at the same
     // time.
@@ -366,6 +382,12 @@ ToUTF8::FromType ToUTF8::calculateEncoding(std::string_view encodingName)
         return ToUTF8::WINDOWS_1251;
     else if (encodingName == "win1252")
         return ToUTF8::WINDOWS_1252;
+    else if (encodingName == "win936")
+        return ToUTF8::WINDOWS_936;
+    else if (encodingName == "win950")
+        return ToUTF8::WINDOWS_950;
+    else if (encodingName == "utf8")
+        return ToUTF8::UTF8;
     else
         throw std::runtime_error(
             "Unknown encoding '" + std::string(encodingName) + "', see openmw --help for available options.");
@@ -379,6 +401,12 @@ std::string ToUTF8::encodingUsingMessage(std::string_view encodingName)
         return "Using Cyrillic font encoding.";
     else if (encodingName == "win1252")
         return "Using default (English) font encoding.";
+    else if (encodingName == "win936")
+        return "Using Simplified Chinese (GBK) text encoding.";
+    else if (encodingName == "win950")
+        return "Using Traditional Chinese (Big5) text encoding.";
+    else if (encodingName == "utf8")
+        return "Using UTF-8 text encoding.";
     else
         throw std::runtime_error(
             "Unknown encoding '" + std::string(encodingName) + "', see openmw --help for available options.");

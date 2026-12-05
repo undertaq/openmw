@@ -232,10 +232,8 @@ namespace Gui
         , mScalingFactor(scalingFactor)
         , mExportFonts(exportFonts)
     {
-        if (encoding == ToUTF8::WINDOWS_1252)
-            mEncoding = ToUTF8::CP437;
-        else
-            mEncoding = encoding;
+        // Bitmap fonts have one glyph per byte. Only Polish and Cyrillic fonts use the data file's code page.
+        mEncoding = encoding == ToUTF8::WINDOWS_1250 || encoding == ToUTF8::WINDOWS_1251 ? encoding : ToUTF8::CP437;
 
         MyGUI::ResourceManager::getInstance().unregisterLoadXmlDelegate("Resource");
         MyGUI::ResourceManager::getInstance().registerLoadXmlDelegate("Resource")

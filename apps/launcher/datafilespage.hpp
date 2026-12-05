@@ -7,6 +7,7 @@
 #include <components/process/processinvoker.hpp>
 
 #include <QDir>
+#include <QMap>
 #include <QMenu>
 #include <QStringList>
 #include <QWidget>
@@ -127,8 +128,22 @@ namespace Launcher
         Config::GameSettings& mGameSettings;
         Config::LauncherSettings& mLauncherSettings;
 
+        struct LanguagePack
+        {
+            QString mDirectory;
+            QStringList mContent;
+            QString mDefaultFont;
+            QString mScrollFont;
+        };
+        QMap<QString, LanguagePack> mLanguagePacks;
+        QString mSharedLanguageDirectory;
+        int mPreviousLanguageIndex = 0;
+        QString mDefaultFont;
+        QString mScrollFont;
+
         QString mPreviousProfile;
         QStringList mSelectedFiles;
+        QString mCellNamesEncoding;
         QString mDataLocal;
         QStringList mKnownArchives;
         QStringList mNewDataDirs;
